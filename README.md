@@ -53,3 +53,7 @@ Then open http://127.0.0.1:47399
 Tests: `.venv\Scripts\python tests\test_lumadesk.py`
 
 Settings: `%APPDATA%\LumaDesk\settings.json`. Log: `%LOCALAPPDATA%\LumaDesk\log.txt`.
+
+## Licence
+
+[MIT](LICENSE). The libraries in `requirements.txt` are downloaded separately and keep their own licences.
