@@ -30,15 +30,17 @@ function set(patch) {
   deep(queue, structuredClone(patch)); deep(S, structuredClone(patch));
 }
 const bytes = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
-const source = new EventSource("/api/live");
-source.onmessage = e => {
+document.addEventListener("DOMContentLoaded", () => {   // every script is ready by now
+  const source = new EventSource("/api/live");
+  source.onmessage = receive; source.onerror = () => { live = false; showHealth(); };
+});
+function receive(e) {
   const m = JSON.parse(e.data); live = true;
   frame = bytes(m.f); thumb = m.t ? bytes(m.t) : null;
   if (m.xy) XY = m.xy;
   if (m.s && !queue) { S = m.s; showState(); }
   if (m.h) { H = m.h; showHealth(); }
-};
-source.onerror = () => { live = false; showHealth(); };
+}
 const loadInfo = async () => { try { info = await (await fetch("/api/info")).json(); showInfo(); } catch {} };
 
 /* ---------- generic controls ---------- */
@@ -76,6 +78,7 @@ function showState() {
   document.documentElement.style.setProperty("--lit", lum(accent) < .28 ? "#FFB46B" : accent);
   if (document.activeElement !== $("#hex")) $("#hex").value = S.color.hex;
   placeKnob(); showScenes(); if (Tool.open) { showAlign(); showTune(); }
+  showAuto();
   const n = S.layout.top + S.layout.right + S.layout.bottom + S.layout.left;
   $("#fullDraw").textContent = `Your ${n} lights could draw about ${(n * .061).toFixed(1)} A at full white.`;
 }
@@ -297,12 +300,14 @@ function showHealth() {
   $("#undo").disabled = !H.undo;
   $("#sleep").options[0].textContent = H.sleep != null ? `${Math.ceil(H.sleep / 60)} min left` : "Off";
   if (document.activeElement !== $("#sleep")) $("#sleep").value = "0";
-  const n = $("#notice"), msg = H.test ? "Test pattern showing on your strip" : H.source || (H.limited ? "Dimmed a little to protect your power adapter" : "");
+  const n = $("#notice"), msg = H.test ? "Test pattern showing on your strip" : H.source || (H.auto ? `${H.auto.name} while ${H.auto.app} is open` : H.limited ? "Dimmed a little to protect your power adapter" : "");
   n.hidden = !msg;
   if (n.dataset.m !== msg) {
     n.dataset.m = msg; n.textContent = msg;
     if (H.test) { const b = element("button", "Stop"); b.onclick = () => send("test"); n.append(b); }
+    else if (H.auto && !H.source) { const b = element("button", "Use my look"); b.onclick = () => send("auto.skip"); n.append(b); }
   }
+  if (S) showKeys();
   const plugged = !!H.state && !["missing", "searching"].includes(H.state), open = plugged && H.state !== "busy", hello = H.state === "live", practice = H.state === "virtual";
   const steps = practice ? [["ok", "Practice mode", "Nothing is sent to a real strip. Turn this off in Settings, General"]] : [
     [plugged ? "ok" : "bad", "Controller plugged in", plugged ? `Found on ${H.port}` : "No USB controller found"],
@@ -383,5 +388,5 @@ addEventListener("keydown", e => {
   else if (k === "s") { e.preventDefault(); saveScene(); }
 });
 let toastAt;
-function toast(t, ms = 2800) { const el = $("#toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toastAt); toastAt = setTimeout(() => el.classList.remove("show"), ms); }
+function toast(t, ms = 2800) { const el = $("#toast"); el.textContent = t; el.hidePopover(); el.showPopover(); el.classList.add("show"); clearTimeout(toastAt); toastAt = setTimeout(() => el.classList.remove("show"), ms); }
 const boot = setInterval(() => { if (S) { clearInterval(boot); loadInfo(); } }, 50);

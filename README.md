@@ -18,6 +18,19 @@ Move the LumaDesk window to the monitor with the strip, then open these from Scr
 
 ![Align lights](docs/renders/7%20Align%20lights.png)
 
+## Automatic looks and shortcuts
+
+Settings, Automatic: a full-screen game gets the Game look and a full-screen video or browser gets Cinema. Your own look comes back afterwards.
+You can add other programs. The lights also go off when the PC locks, sleeps or turns its screens off.
+
+Settings, Shortcuts: these work in every program and can be changed.
+
+| Keys | Action |
+|---|---|
+| Ctrl+Alt+F8 | Lights on or off |
+| Ctrl+Alt+F9, F10 | Dimmer, brighter |
+| Ctrl+Alt+F11 | Next scene |
+
 ## Try it without a strip
 
     .venv\Scripts\python run.pyw --demo --port 47399 --data demo-data
@@ -33,6 +46,7 @@ Then open http://127.0.0.1:47399
 | `lumadesk/device.py` | USB serial (Adalight), reconnecting, connection states |
 | `lumadesk/capture.py`, `audio.py` | Screen sampling, PC sound analysis |
 | `lumadesk/effects.py`, `layout.py` | Patterns, and where each light sits |
+| `lumadesk/desktop.py` | Program in front, lock and sleep, keyboard shortcuts |
 | `lumadesk/store.py` | Settings, validation, GlowSync import |
 | `lumadesk/server.py`, `web/` | Interface, served to this PC only |
 

@@ -57,12 +57,19 @@ def main():
     except (AttributeError, OSError):
         pass
 
+    from .desktop import Desktop
     from .engine import Engine
     from .server import make_server
     from .store import Store
     engine, done = Engine(Store(a.data), a.demo), threading.Event()
-    server = make_server(engine, a.port, done.set, lambda: open_window(a.port))
+    show = lambda: open_window(a.port)
+    desktop = None if a.demo else Desktop(engine, {
+        "toggle": engine.toggle, "up": lambda: engine.brighten(10), "down": lambda: engine.brighten(-10),
+        "next": engine.scene_next, "show": show})
+    server = make_server(engine, a.port, done.set, show, desktop)
     engine.start()
+    if desktop:
+        desktop.start()
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     icon = None
@@ -73,7 +80,9 @@ def main():
                               checked=lambda _: engine.s["mode"] == m[0], radio=True)
         icon = pystray.Icon("LumaDesk", tray_icon(), "LumaDesk", Menu(
             Item("Open LumaDesk", lambda: open_window(a.port), default=True),
-            Item("Lights on", lambda: engine.apply({"on": not engine.s["on"]}), checked=lambda _: engine.s["on"]),
+            Item("Lights on", lambda: engine.toggle(), checked=lambda _: engine.view()["on"]),
+            Item("Automatic looks", lambda: engine.apply({"auto": {"apps": not engine.s["auto"]["apps"]}}),
+                 checked=lambda _: engine.s["auto"]["apps"]),
             Menu.SEPARATOR,
             *map(mode, (("screen", "Screen"), ("color", "Colour"), ("effect", "Effects"), ("music", "Music"), ("paint", "Paint"))),
             Menu.SEPARATOR, Item("Quit and turn off lights", done.set)))

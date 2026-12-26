@@ -7,10 +7,13 @@ import tomllib
 import uuid
 from pathlib import Path
 
+from .desktop import parse_keys, valid_exe
+
 MODES = ("screen", "color", "effect", "music", "paint")
 EFFECTS = ("aurora", "ocean", "ember", "sunset", "rainbow", "breathe", "comet", "starlight")
 VISUALS = ("spectrum", "ripple", "pulse", "meter")
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+LOOK = re.compile(r"^(none|off|feel:(cinema|balanced|game)|scene:\w{1,16})$")
 TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 DEFAULTS = {
@@ -30,6 +33,8 @@ DEFAULTS = {
     "power": {"limit": True, "amps": 30},
     "schedule": {"timer": False, "on_at": "18:00", "off_at": "23:30",
                  "night": False, "night_from": "22:00", "night_to": "07:00", "night_level": 35},
+    "auto": {"apps": True, "here": True, "game": "feel:game", "video": "feel:cinema", "away": True, "rules": []},
+    "keys": {"on": True, "toggle": "Ctrl+Alt+F8", "down": "Ctrl+Alt+F9", "up": "Ctrl+Alt+F10", "next": "Ctrl+Alt+F11", "show": ""},
     "welcomed": False,
 }
 RANGES = {
@@ -70,8 +75,14 @@ def _clean(value, default, path):
     if path == "paint.leds":
         return [c.upper() for c in value if isinstance(c, str) and HEX.match(c)][:480] if isinstance(value, list) else []
     if path == "scenes":
-        return [s for s in value if isinstance(s, dict) and s.get("id") and s.get("name")
+        good = [s for s in value if isinstance(s, dict) and s.get("id") and s.get("name")
                 and isinstance(s.get("look"), dict)][:40] if isinstance(value, list) else []
+        return [{**s, "key": s["key"] if parse_keys(s["key"]) else ""} if "key" in s else s for s in good]
+    if path == "auto.rules":
+        good = {r["exe"].lower(): {"exe": r["exe"].lower(), "look": r["look"]} for r in value
+                if isinstance(r, dict) and valid_exe(r.get("exe")) and isinstance(r.get("look"), str)
+                and LOOK.match(r["look"])} if isinstance(value, list) else {}
+        return list(good.values())[:30]
     if isinstance(default, bool):
         return value if isinstance(value, bool) else default
     if isinstance(default, int):
@@ -87,6 +98,10 @@ def _clean(value, default, path):
         return value if value in CHOICES[path] else default
     if default.startswith("#"):
         return value.upper() if HEX.match(value) else default
+    if path.startswith("keys."):
+        return value if not value or parse_keys(value) else default
+    if path.startswith("auto."):
+        return value if LOOK.match(value) else default
     if path.startswith("schedule."):
         return value if TIME.match(value) else default
     return value[:60]

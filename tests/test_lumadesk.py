@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
-from lumadesk import capture, effects, layout, store
+from lumadesk import capture, desktop, effects, layout, store
 from lumadesk.audio import RATE, Analyser
 from lumadesk.device import frame_period, header
 from lumadesk.engine import Engine, in_window, limit_current
@@ -202,6 +202,73 @@ class EngineFlow(unittest.TestCase):
         self.e.tick(.03)
         self.assertFalse(self.e.s["on"])
 
+    def hit(self, use="feel:game", hwnd=7):
+        return {"hwnd": hwnd, "exe": "hades.exe", "use": use, "monitor": 0}
+
+    def test_auto_look_is_temporary_and_never_saved(self):
+        self.e.apply({"mode": "color", "brightness": 40})
+        before = self.e.s
+        self.e.auto_app(self.hit())
+        self.assertEqual((self.e.view()["mode"], self.e.view()["screen"]["feel"], self.e.view()["brightness"]), ("screen", "game", 40))
+        self.assertIs(self.e.s, before)
+        self.e.tick(.03)
+        self.assertEqual(self.e.health()["auto"], {"app": "hades", "name": "Game look"})
+        self.e.auto_app(None)
+        self.assertEqual(self.e.view()["mode"], "color")
+
+    def test_own_change_beats_auto_look(self):
+        self.e.auto_app(self.hit())
+        self.e.apply({"brightness": 30})
+        self.assertIsNotNone(self.e.auto)              # brightness works together with a game look
+        self.assertEqual(self.e.view()["brightness"], 30)
+        self.e.apply({"mode": "effect"})
+        self.e.auto_app(self.hit())                    # same window again: still the user's choice
+        self.assertIsNone(self.e.auto)
+        self.assertEqual(self.e.view()["mode"], "effect")
+        self.e.auto_app(self.hit(hwnd=8))
+        self.assertIsNotNone(self.e.auto)
+
+    def test_auto_off_scene_and_missing_scene(self):
+        self.e.auto_app(self.hit("off"))
+        self.assertFalse(self.e.view()["on"])
+        self.e.toggle()
+        self.assertTrue(self.e.view()["on"] and self.e.s["on"])
+        self.e.skipped = None
+        scene = self.e.s["scenes"][1]
+        self.e.auto_app(self.hit("scene:" + scene["id"]))
+        self.assertEqual(self.e.view()["color"], scene["look"]["color"])
+        self.e.auto_app(self.hit("scene:gone"))
+        self.assertIsNone(self.e.auto)
+        self.e.apply({"on": False})
+        self.e.auto_app(self.hit())
+        self.assertFalse(self.e.view()["on"])          # a game never turns lights on that you turned off
+
+    def test_away_goes_dark_and_comes_back(self):
+        self.e.apply({"mode": "color"})
+        self.e.fade_from = None
+        run = lambda: [self.e.tick(.03) for _ in range(30)]
+        self.assertTrue(self.e.set_away("locked", True))
+        self.e.set_away("screens off", True)
+        run()
+        self.assertEqual(set(self.e.device.payload), {0})
+        self.e.set_away("screens off", False)
+        run()
+        self.assertEqual(set(self.e.device.payload), {0})
+        self.e.set_away("locked", False)
+        run()
+        self.assertGreater(max(self.e.device.payload), 0)
+        self.assertTrue(self.e.s["on"])
+        self.e.apply({"auto": {"away": False}})
+        self.assertFalse(self.e.set_away("locked", True))
+
+    def test_next_scene_goes_round(self):
+        ids = [x["id"] for x in self.e.s["scenes"]]
+        seen = []
+        for _ in range(len(ids) + 1):
+            self.e.scene_next()
+            seen.append(self.e.scene_at)
+        self.assertEqual(seen, ids + ids[:1])
+
     def test_layout_change_is_safe_in_every_mode(self):
         for m in store.MODES:
             self.e.apply({"mode": m})
@@ -210,6 +277,33 @@ class EngineFlow(unittest.TestCase):
             self.e.apply({"layout": {"top": 50, "left": 9}})
             self.e.tick(.03)
             self.assertEqual(len(self.e.device.payload), 3 * (50 + 21 + 36 + 9))
+
+
+class DesktopRules(unittest.TestCase):
+    def test_classify(self):
+        c = desktop.classify
+        steam = r"D:\Steam\steamapps\common\Hades\Hades.exe"
+        self.assertEqual(c("Hades.exe", steam, True), "game")
+        self.assertIsNone(c("Hades.exe", steam, False))
+        self.assertEqual(c("x.exe", r"C:\Odd\x.exe", True, {r"c:\odd\x.exe"}), "game")
+        self.assertEqual(c("chrome.exe", r"C:\chrome.exe", True), "video")
+        self.assertIsNone(c("explorer.exe", r"C:\Windows\explorer.exe", True))
+        self.assertIsNone(c("powerpnt.exe", r"C:\Office\powerpnt.exe", True))
+        self.assertEqual(c("CHROME.exe", "", False, (), [{"exe": "chrome.exe", "look": "off"}]), "rule")
+
+    def test_shortcut_text(self):
+        self.assertEqual(desktop.parse_keys("Ctrl+Alt+F8"), (3, 0x77))
+        self.assertEqual(desktop.parse_keys("Alt+Shift+L"), (5, 0x4C))
+        for bad in ("L", "Shift+L", "Ctrl+", "Ctrl+Ctrl+L", "Ctrl+Alt+F12", "", None, "Ctrl+Enter"):
+            self.assertIsNone(desktop.parse_keys(bad), bad)
+
+    def test_settings_are_checked(self):
+        s = store.clean({"auto": {"game": "evil", "video": "off", "rules": [
+            {"exe": "VLC.exe", "look": "off"}, {"exe": "vlc.exe", "look": "feel:cinema"}, {"exe": "a/b.exe", "look": "off"}, {"exe": "x.exe", "look": 3}, 9]},
+            "keys": {"toggle": "Q", "up": "", "down": "Ctrl+J"}, "scenes": [{"id": "a", "name": "b", "look": {}, "key": "Q"}]})
+        self.assertEqual((s["auto"]["game"], s["auto"]["video"]), ("feel:game", "off"))
+        self.assertEqual(s["auto"]["rules"], [{"exe": "vlc.exe", "look": "feel:cinema"}])
+        self.assertEqual((s["keys"]["toggle"], s["keys"]["up"], s["keys"]["down"], s["scenes"][0]["key"]), ("Ctrl+Alt+F8", "", "Ctrl+J", ""))
 
 
 if __name__ == "__main__":

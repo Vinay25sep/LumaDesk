@@ -46,6 +46,16 @@ class Device(threading.Thread):
         self.payload, self.count = b"", 1
         self.stop, self.retry, self.fresh = threading.Event(), threading.Event(), threading.Event()
 
+    @property
+    def state(self):
+        return self._state
+
+    @state.setter
+    def state(self, new):
+        if new != getattr(self, "_state", None):         # a short history, to explain a strip that comes and goes
+            print(time.strftime("%Y-%m-%d %H:%M:%S"), "strip:", new, flush=True)
+        self._state = new
+
     def configure(self, port, baud, virtual):
         if (port, baud, virtual) != (self.port, self.baud, self.virtual):
             self.port, self.baud, self.virtual = port, baud, virtual
@@ -83,6 +93,8 @@ class Device(threading.Thread):
                 self._pump(link) if self._hello(link) is not None else None
             except serial.SerialException as e:
                 denied = "PermissionError" in str(e) and link is None
+                if self.state not in ("busy", "missing"):
+                    print("Connection problem:", e, flush=True)
                 self.state, self.fps = ("busy" if denied else "missing"), 0
                 self.blocker = next(iter(rivals()), None) if denied else None
             finally:

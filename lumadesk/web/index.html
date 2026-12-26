@@ -82,7 +82,7 @@
 </dialog>
 
 <dialog id="settings"><form method="dialog"><h2>Settings</h2><button class="x" aria-label="Close">✕</button></form>
-  <div class="cols"><nav id="tabs"><button data-tab="strip">Strip</button><button data-tab="colours">Colours</button><button data-tab="times">Times</button><button data-tab="powerTab">Power</button><button data-tab="general">General</button></nav>
+  <div class="cols"><nav id="tabs"><button data-tab="strip">Strip</button><button data-tab="colours">Colours</button><button data-tab="auto">Automatic</button><button data-tab="keys">Shortcuts</button><button data-tab="times">Times</button><button data-tab="powerTab">Power</button><button data-tab="general">General</button></nav>
   <div class="tabs">
     <section data-page="strip">
       <label class="row">Controller<select id="port" data-bind="device.port"></select></label>
@@ -105,6 +105,27 @@
       <label class="slide">Blue<input type="range" min="20" max="100" data-bind="tune.blue"><output data-out="tune.blue" data-unit="%"></output></label>
       <label class="slide">Contrast (gamma)<input type="range" min="10" max="30" data-bind="tune.gamma"><output data-out="tune.gamma" data-div="10"></output></label>
     </section>
+    <section data-page="auto">
+      <label class="row">Change the look for games and films<input type="checkbox" role="switch" data-bind="auto.apps"></label>
+      <div id="autoMore">
+        <label class="row">When a game fills the screen<select data-look="game"></select></label>
+        <label class="row">When a video or browser fills the screen<select data-look="video"></select></label>
+        <label class="row">Only on the monitor with the strip<input type="checkbox" role="switch" data-bind="auto.here"></label>
+        <p class="note">Your own look comes back afterwards. If you change the lights yourself, your choice stays until you close that program or leave full screen.</p>
+        <h3>Your own programs</h3><p class="note">These work in any window size. Open the program first, then add it here.</p>
+        <div id="rules"></div>
+        <div class="addapp"><select id="appPick" aria-label="Open programs"></select><button id="appAdd">Add</button><button id="appRefresh">Refresh</button></div>
+      </div>
+      <h3>When you're away</h3>
+      <label class="row">Lights off when the PC locks, sleeps or turns its screens off<input type="checkbox" role="switch" data-bind="auto.away"></label>
+    </section>
+    <section data-page="keys">
+      <label class="row">Use shortcuts in every program<input type="checkbox" role="switch" data-bind="keys.on"></label>
+      <p class="note">These work even when this window is closed. Click one, then press the new keys. Esc cancels.</p>
+      <div id="keyList"></div>
+      <h3>Jump to a scene</h3><div id="sceneKeys"></div>
+      <h3>In this window</h3><dl><dt>Space</dt><dd>Lights on or off</dd><dt>1 to 5</dt><dd>Switch mode</dd><dt>↑ ↓</dt><dd>Brightness</dd><dt>S</dt><dd>Save this look</dd><dt>Ctrl+Z</dt><dd>Undo</dd></dl>
+    </section>
     <section data-page="times">
       <label class="row">Turn on and off by the clock<input type="checkbox" role="switch" data-bind="schedule.timer"></label>
       <div class="pair"><label>On at<input type="time" data-bind="schedule.on_at"></label><label>Off at<input type="time" data-bind="schedule.off_at"></label></div>
@@ -120,7 +141,6 @@
     <section data-page="general">
       <label class="row">Start with Windows<input type="checkbox" role="switch" id="autostart"></label>
       <label class="row">Practice mode (no strip needed)<input type="checkbox" role="switch" data-bind="device.virtual"></label>
-      <h3>Keyboard</h3><dl><dt>Space</dt><dd>Lights on or off</dd><dt>1 to 5</dt><dd>Switch mode</dd><dt>↑ ↓</dt><dd>Brightness</dd><dt>S</dt><dd>Save this look</dd><dt>Ctrl+Z</dt><dd>Undo</dd></dl>
       <p class="note">Closing this window keeps the lights running. LumaDesk stays by the clock.</p>
       <div class="actions"><button id="quit">Quit and turn off lights</button></div>
     </section>
@@ -181,6 +201,6 @@
     <div class="toolfoot"><button data-cancel>Cancel</button><button data-full>Full screen</button><span class="grow"></span><button data-back>Back</button><button data-next>Next</button><button data-done class="main">Done</button></div>
   </div>
 </div>
-<div id="toast" role="status"></div>
-<script src="app.js"></script><script src="tools.js"></script>
+<div id="toast" role="status" popover="manual"></div>
+<script src="app.js"></script><script src="tools.js"></script><script src="auto.js"></script>
 </body></html>

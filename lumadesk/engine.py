@@ -53,6 +53,9 @@ class Engine(threading.Thread):
         self.fade_from, self.fade_at = None, 0.0
         self.bars, self.bars_seen = (0, 0), ((0, 0), 0.0)
         self.minute = None
+        self.auto, self.skipped = None, None     # look on top of the user's own, and the window they said no to
+        self.away, self.keys_failed, self.scene_at = set(), [], None
+        self.view_of, self.view_now = None, None
         self.stop = threading.Event()
         self._relayout()
 
@@ -73,8 +76,73 @@ class Engine(threading.Thread):
         self.version += 1
         self.dirty_at = time.monotonic()
 
+    def view(self):
+        """The settings in use right now: the user's own, with any automatic look on top. Never saved."""
+        if not self.auto:
+            return self.s
+        if self.view_of is None or self.view_of[0] is not self.s or self.view_of[1] is not self.auto:
+            self.view_of, self.view_now = (self.s, self.auto), store.clean(store.merge(self.s, self.auto["look"]))
+        return self.view_now
+
+    def _auto_look(self, use):
+        """(name, settings patch) for a rule such as 'feel:game', 'scene:1a2b3c4d' or 'off'."""
+        kind, _, what = use.partition(":")
+        if kind == "off":
+            return "Lights off", {"on": False}
+        if kind == "feel":
+            return f"{what.title()} look", {"mode": "screen", "screen": {"feel": what, **store.FEELS[what]}}
+        for scene in self.s["scenes"] if kind == "scene" else ():
+            if scene["id"] == what:
+                look = {k: copy.deepcopy(v) for k, v in scene["look"].items() if k in LOOK_KEYS and k != "on"}
+                if isinstance(look.get("screen"), dict):
+                    look["screen"].pop("monitor", None)
+                return f"“{scene['name']}”", look
+        return None, None
+
+    def _set_auto(self, new):
+        if new != self.auto:
+            self.auto = new
+            self.fade_from, self.fade_at = self.shown.copy(), time.monotonic()
+            self.version += 1
+
+    def auto_app(self, hit):
+        """Called by the desktop listener with the program that should set the look, or None."""
+        with self.lock:
+            name, look = self._auto_look(hit["use"]) if hit and hit["hwnd"] != self.skipped else (None, None)
+            self._set_auto({"hwnd": hit["hwnd"], "app": hit["exe"][:-4], "name": name, "look": look} if look else None)
+
+    def auto_skip(self):
+        """Go back to the user's own look until that program is closed."""
+        with self.lock:
+            if self.auto:
+                self.skipped = self.auto["hwnd"]
+                self._set_auto(None)
+
+    def set_away(self, reason, on):
+        """Locked, asleep or screens off. Returns True if the lights are going dark because of it."""
+        with self.lock:
+            self.away = self.away | {reason} if on else self.away - {reason}
+            return self.dark()
+
+    def dark(self):
+        return bool(self.away) and self.s["auto"]["away"]
+
+    def toggle(self):
+        self.apply({"on": not self.view()["on"]})
+
+    def brighten(self, step):
+        self.apply({"brightness": self.view()["brightness"] + step})
+
+    def scene_next(self):
+        with self.lock:
+            ids = [x["id"] for x in self.s["scenes"]]
+            if ids:
+                self.scene_apply(ids[(ids.index(self.scene_at) + 1) % len(ids) if self.scene_at in ids else 0])
+
     def apply(self, patch, undo=True):
         with self.lock:
+            if undo and self.auto and set(patch) & (set(LOOK_KEYS) - {"on", "brightness"} | set(self.auto["look"])):
+                self.auto_skip()                 # the user's own change always wins
             before = self.s
             now = time.monotonic()
             if undo and now - self.last_edit > 1.2 and any(k in LOOK_KEYS for k in patch):
@@ -122,7 +190,7 @@ class Engine(threading.Thread):
         with self.lock:
             for scene in self.s["scenes"]:
                 if scene["id"] == id_:
-                    self.last_edit = 0
+                    self.last_edit, self.scene_at = 0, id_
                     self.fade_from, self.fade_at = self.shown.copy(), time.monotonic()
                     look = {k: v for k, v in scene["look"].items() if k in LOOK_KEYS}
                     self.apply({**look, "on": True})
@@ -175,7 +243,7 @@ class Engine(threading.Thread):
 
     def render(self, s, dt):
         mode, n = s["mode"], len(self.leds)
-        active = s["on"] or self.level > 0
+        active = s["on"] and not self.dark() or self.level > 0
         for source, name in ((self.screen, "screen"), (self.audio, "music")):
             source.wanted.set() if mode == name and active else source.wanted.clear()
         if mode == "screen":
@@ -246,10 +314,10 @@ class Engine(threading.Thread):
     def tick(self, dt):
         with self.lock:
             dim = self._timers(self.s)
-            s = self.s
+            s = self.view()
             if self.test and time.monotonic() > self.test_until:
                 self.end_test()
-            target = 1.0 if s["on"] else 0.0
+            target = 1.0 if s["on"] and not self.dark() else 0.0
             self.level += float(np.clip(target - self.level, -dt / 0.5, dt / 0.5))
             raw = False
             gains = np.array([s["tune"][c] for c in ("red", "green", "blue")]) / 100
@@ -314,15 +382,16 @@ class Engine(threading.Thread):
 
     def thumb(self):
         img = self.screen.frame
-        if self.s["mode"] != "screen" or img is None or self.test:
+        if self.view()["mode"] != "screen" or img is None or self.test:
             return b""
         small = img.reshape(18, 5, 32, 5, 3).mean((1, 3))
         return np.rint(small * 255).astype(np.uint8).tobytes()
 
     def health(self):
-        d = self.device
-        source = self.screen.error if self.s["mode"] == "screen" else self.audio.error if self.s["mode"] == "music" else None
+        d, mode, auto = self.device, self.view()["mode"], self.auto
+        source = self.screen.error if mode == "screen" else self.audio.error if mode == "music" else None
         return {"state": d.state, "port": d.active, "fps": round(d.fps), "blocker": d.blocker[1] if d.blocker else None,
                 "amps": round(self.amps, 1), "limited": self.limited, "source": source, "test": self.test,
                 "sleep": max(0, round(self.sleep_at - time.monotonic())) if self.sleep_at else None,
-                "undo": bool(self.undo_stack)}
+                "undo": bool(self.undo_stack), "keys": self.keys_failed,
+                "auto": {"app": auto["app"], "name": auto["name"]} if auto else None}

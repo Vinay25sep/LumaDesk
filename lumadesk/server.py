@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import __version__, capture
+from .desktop import open_apps
 from .device import RIVALS, ports
 from .engine import TESTS
 from .layout import CORNERS
@@ -39,7 +40,7 @@ def autostart(enable=None):
                 pass
 
 
-def make_server(engine, port, quit_, show):
+def make_server(engine, port, quit_, show, desktop=None):
     allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     def command(m):
@@ -64,6 +65,11 @@ def make_server(engine, port, quit_, show):
             if m["corner"] not in CORNERS:
                 raise ValueError("unknown corner")
             engine.nudge(m["corner"], int(m["step"]))
+        elif c == "auto.skip":
+            engine.auto_skip()
+        elif c == "keys.pause":
+            if desktop:
+                desktop.pause(bool(m["on"]))
         elif c == "sleep":
             engine.sleep(m.get("minutes"))
         elif c == "reconnect":
@@ -118,6 +124,8 @@ def make_server(engine, port, quit_, show):
                         "monitors": capture.labels(), "imported": engine.imported,
                         "demo": engine.demo}
                 return self._send(200, json.dumps(info).encode())
+            if path == "/api/apps":
+                return self._send(200, json.dumps(open_apps()).encode())
             file = (WEB / ("index.html" if path == "/" else path.lstrip("/"))).resolve()
             if WEB.resolve() not in file.parents or not file.is_file():
                 return self._send(404, b"{}")
