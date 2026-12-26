@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LumaDesk</title><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>LumaDesk</h1>
+  <button id="pill" class="pill" aria-haspopup="dialog"><i></i><span>Starting…</span></button>
+  <span class="grow"></span>
+  <button id="undo" class="quiet" title="Undo (Ctrl+Z)">Undo</button>
+  <label class="quiet select">Sleep
+    <select id="sleep" aria-label="Sleep timer"><option value="0">Off</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option><option value="120">2 hours</option></select></label>
+  <button id="openSettings" class="quiet">Settings</button>
+  <label class="power"><input type="checkbox" role="switch" data-bind="on" aria-label="Lights"><span id="powerText">On</span></label>
+</header>
+<main>
+  <section id="stage" aria-label="Live preview of your strip">
+    <canvas id="view"></canvas>
+    <div id="notice" role="status" hidden></div>
+    <div class="dock">
+      <span id="briLabel">Brightness</span>
+      <input type="range" min="1" max="100" data-bind="brightness" aria-labelledby="briLabel"><output data-out="brightness" data-unit="%"></output>
+    </div>
+  </section>
+  <aside>
+    <nav id="modes" role="tablist" aria-label="Mode">
+      <button role="tab" data-mode="screen">Screen</button><button role="tab" data-mode="color">Colour</button><button role="tab" data-mode="effect">Effects</button><button role="tab" data-mode="music">Music</button><button role="tab" data-mode="paint">Paint</button>
+    </nav>
+    <div class="panel" data-panel="screen">
+      <p class="lead">The strip follows the edges of your picture.</p>
+      <div class="cards three" id="feels">
+        <button data-feel="cinema"><b>Cinema</b><span>Slow, natural</span></button>
+        <button data-feel="balanced"><b>Balanced</b><span>Everyday use</span></button>
+        <button data-feel="game"><b>Game</b><span>Fast, vivid</span></button>
+      </div>
+      <label class="row">Display<select data-bind="screen.monitor" data-num data-monitors></select></label>
+      <label class="row">Ignore black bars in films<input type="checkbox" role="switch" data-bind="screen.bars"></label>
+      <div class="chips"><button data-open="align">Align lights</button><button data-open="calibrate">Calibrate colours</button></div>
+      <details open><summary>Fine-tune</summary>
+        <label class="slide">Smoothness<input type="range" min="0" max="95" data-bind="screen.smooth"><output data-out="screen.smooth"></output></label>
+        <label class="slide">Colour strength<input type="range" min="50" max="200" data-bind="screen.vivid"><output data-out="screen.vivid" data-unit="%"></output></label>
+        <label class="slide">How far in to look<input type="range" min="5" max="40" data-bind="screen.depth"><output data-out="screen.depth" data-unit="%"></output></label>
+        <label class="slide">Treat as black below<input type="range" min="0" max="25" data-bind="screen.floor"><output data-out="screen.floor" data-unit="%"></output></label>
+      </details>
+    </div>
+    <div class="panel" data-panel="color">
+      <div class="wheelwrap"><canvas id="wheel" width="440" height="440" tabindex="0" role="slider" aria-label="Hue. Use arrow keys" aria-valuemin="0" aria-valuemax="359"></canvas><i id="knob"></i></div>
+      <label class="row">Exact colour<input type="text" id="hex" maxlength="7" spellcheck="false"></label>
+      <p class="label">Whites, warm to cool</p><div id="whites" class="swatches"></div>
+      <p class="label">Quick colours</p><div id="quick" class="swatches"></div>
+    </div>
+    <div class="panel" data-panel="effect">
+      <div class="cards two" id="effects"></div>
+      <label class="slide">Speed<input type="range" min="1" max="100" data-bind="effect.speed"><output data-out="effect.speed"></output></label>
+      <div class="pair" id="effectColours"><label>First colour<input type="color" data-bind="effect.a"></label><label>Second colour<input type="color" data-bind="effect.b"></label></div>
+    </div>
+    <div class="panel" data-panel="music">
+      <p class="lead">Reacts to whatever this PC is playing. Your microphone is never used.</p>
+      <div class="cards two" id="visuals"></div>
+      <label class="slide">Sensitivity<input type="range" min="1" max="100" data-bind="music.sensitivity"><output data-out="music.sensitivity"></output></label>
+      <div class="pair"><label>First colour<input type="color" data-bind="music.a"></label><label>Second colour<input type="color" data-bind="music.b"></label></div>
+    </div>
+    <div class="panel" data-panel="paint">
+      <p class="lead">Drag along the lights in the preview to paint them.</p>
+      <div class="pair"><label>Brush<input type="color" id="brush" value="#FF4D6D"></label><button id="eraser" aria-pressed="false">Eraser</button></div>
+      <div id="brushes" class="swatches"></div>
+      <label class="row">Mirror left and right<input type="checkbox" role="switch" id="mirror"></label>
+      <p class="label">Fill a whole side</p>
+      <div class="chips" id="fills"><button data-side="top">Top</button><button data-side="right">Right</button><button data-side="bottom">Bottom</button><button data-side="left">Left</button><button data-side="all">All</button></div>
+      <div class="chips"><button id="blend">Blend between colours</button><button id="clear">Clear</button></div>
+    </div>
+  </aside>
+</main>
+<footer><h2>Scenes</h2><div id="scenes"></div><button id="saveScene" title="Save this look (S)">Save this look</button></footer>
+
+<dialog id="health"><form method="dialog"><h2>Strip check</h2><button class="x" aria-label="Close">✕</button></form>
+  <ol id="steps"></ol><div id="advice"></div>
+  <div class="actions"><button id="reconnect">Reconnect and run the board's own test</button></div>
+  <p class="note">Reconnecting restarts the Nano. A healthy strip flashes red, green, then blue, even without this app's help.</p>
+</dialog>
+
+<dialog id="settings"><form method="dialog"><h2>Settings</h2><button class="x" aria-label="Close">✕</button></form>
+  <div class="cols"><nav id="tabs"><button data-tab="strip">Strip</button><button data-tab="colours">Colours</button><button data-tab="times">Times</button><button data-tab="powerTab">Power</button><button data-tab="general">General</button></nav>
+  <div class="tabs">
+    <section data-page="strip">
+      <label class="row">Controller<select id="port" data-bind="device.port"></select></label>
+      <label class="row">Speed<select data-bind="device.baud" data-num><option>115200</option><option>230400</option><option>460800</option><option>500000</option><option>921600</option><option>1000000</option></select></label>
+      <h3>Lights on each side</h3>
+      <div class="sides"><label>Top<input type="number" min="0" max="120" data-bind="layout.top" data-num></label><label>Right<input type="number" min="0" max="120" data-bind="layout.right" data-num></label><label>Bottom<input type="number" min="0" max="120" data-bind="layout.bottom" data-num></label><label>Left<input type="number" min="0" max="120" data-bind="layout.left" data-num></label></div>
+      <label class="row">First light, seen from the front<select data-bind="layout.start"><option value="top-left">Top left</option><option value="top-right">Top right</option><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option><option value="bottom-center">Bottom centre</option></select></label>
+      <label class="row">Runs clockwise<input type="checkbox" role="switch" data-bind="layout.clockwise"></label>
+      <div class="actions"><button data-open="align" class="main">Align lights with the screen</button></div>
+      <div class="actions"><button data-test="sides">Light each side</button><button data-test="walk">Show start and direction</button></div>
+      <p class="note" id="testNote">Light each side: top red, right green, bottom blue, left yellow. Adjust the counts until every colour stops at its corner.</p>
+    </section>
+    <section data-page="colours">
+      <h3>Are the colours right?</h3><p class="note">A short guide matches the strip to your screen: colour order, white, then shades.</p>
+      <div class="actions" style="margin-bottom:12px"><button data-open="calibrate" class="main">Calibrate colours</button></div>
+      <label class="row">Colour order<select data-bind="tune.order"><option>RGB</option><option>RBG</option><option>GRB</option><option>GBR</option><option>BRG</option><option>BGR</option></select></label>
+      <h3>White balance</h3>
+      <label class="slide">Red<input type="range" min="20" max="100" data-bind="tune.red"><output data-out="tune.red" data-unit="%"></output></label>
+      <label class="slide">Green<input type="range" min="20" max="100" data-bind="tune.green"><output data-out="tune.green" data-unit="%"></output></label>
+      <label class="slide">Blue<input type="range" min="20" max="100" data-bind="tune.blue"><output data-out="tune.blue" data-unit="%"></output></label>
+      <label class="slide">Contrast (gamma)<input type="range" min="10" max="30" data-bind="tune.gamma"><output data-out="tune.gamma" data-div="10"></output></label>
+    </section>
+    <section data-page="times">
+      <label class="row">Turn on and off by the clock<input type="checkbox" role="switch" data-bind="schedule.timer"></label>
+      <div class="pair"><label>On at<input type="time" data-bind="schedule.on_at"></label><label>Off at<input type="time" data-bind="schedule.off_at"></label></div>
+      <label class="row">Dimmer at night<input type="checkbox" role="switch" data-bind="schedule.night"></label>
+      <div class="pair"><label>From<input type="time" data-bind="schedule.night_from"></label><label>Until<input type="time" data-bind="schedule.night_to"></label></div>
+      <label class="slide">Night brightness<input type="range" min="5" max="100" data-bind="schedule.night_level"><output data-out="schedule.night_level" data-unit="%"></output></label>
+    </section>
+    <section data-page="powerTab">
+      <label class="row">Protect the power adapter<input type="checkbox" role="switch" data-bind="power.limit"></label>
+      <label class="slide">Keep the strip under<input type="range" min="5" max="200" step="5" data-bind="power.amps"><output data-out="power.amps" data-div="10" data-unit=" A"></output></label>
+      <p class="note">Set this below the amps printed on your 5V adapter. <span id="fullDraw"></span> The app dims bright scenes to stay under your limit. These are estimates, not measurements.</p>
+    </section>
+    <section data-page="general">
+      <label class="row">Start with Windows<input type="checkbox" role="switch" id="autostart"></label>
+      <label class="row">Practice mode (no strip needed)<input type="checkbox" role="switch" data-bind="device.virtual"></label>
+      <h3>Keyboard</h3><dl><dt>Space</dt><dd>Lights on or off</dd><dt>1 to 5</dt><dd>Switch mode</dd><dt>↑ ↓</dt><dd>Brightness</dd><dt>S</dt><dd>Save this look</dd><dt>Ctrl+Z</dt><dd>Undo</dd></dl>
+      <p class="note">Closing this window keeps the lights running. LumaDesk stays by the clock.</p>
+      <div class="actions"><button id="quit">Quit and turn off lights</button></div>
+    </section>
+  </div></div>
+</dialog>
+<dialog id="ask"><h2></h2><p></p><input type="text" maxlength="28" aria-label="Scene name"><div class="actions"><button data-no>Cancel</button><button data-yes class="main"></button></div></dialog>
+
+<div id="align" class="tool" role="dialog" aria-modal="true" aria-label="Align lights" hidden>
+  <canvas id="alignView"></canvas>
+  <div class="toolbox" tabindex="-1">
+    <h2>Align lights</h2>
+    <div class="steps"><button>1 Corners</button><button>2 Position</button><button>3 Try it</button></div>
+    <div data-step>
+      <p>Do this on the monitor that has the strip. It now shows one colour at each corner. Pick a corner, then move its light until it sits exactly at that corner of your monitor.</p>
+      <div class="chips" id="cornerPick"></div>
+      <p id="cornerNow" class="strong"></p>
+      <div class="chips"><button data-nudge="-1">↺ Anticlockwise</button><button data-nudge="1">Clockwise ↻</button></div>
+      <p class="note" id="sideCounts"></p>
+    </div>
+    <div data-step hidden>
+      <p>Drag each round handle to where your strip turns the corner behind the screen. If it runs right along the edge, leave the handles in the corners.</p>
+      <label class="row">Move all corners together<input type="checkbox" role="switch" id="even" checked></label>
+      <div class="chips"><button id="alignReset">Back to the edges</button></div>
+      <p class="note">Arrow keys move the chosen corner in small steps.</p>
+    </div>
+    <div data-step hidden>
+      <p>The strip is following this picture. The glow at each edge should match the colour next to it. If it doesn't match anywhere, choose the monitor this window is on.</p>
+      <label class="row">Display<select data-bind="screen.monitor" data-num data-monitors></select></label>
+      <label class="slide">How far in to look<input type="range" min="5" max="40" data-bind="screen.depth"><output data-out="screen.depth" data-unit="%"></output></label>
+    </div>
+    <div class="toolfoot"><button data-cancel>Cancel</button><button data-full>Full screen</button><span class="grow"></span><button data-back>Back</button><button data-next>Next</button><button data-done class="main">Done</button></div>
+  </div>
+</div>
+<div id="calibrate" class="tool" role="dialog" aria-modal="true" aria-label="Calibrate colours" hidden>
+  <div class="toolbox" tabindex="-1">
+    <h2>Calibrate colours</h2>
+    <div class="steps"><button>1 Order</button><button>2 White</button><button>3 Shades</button><button>4 Check</button></div>
+    <div data-step>
+      <p>First, make sure red, green and blue are not swapped. If your strip already shows the right colours, go to the next step.</p>
+      <div data-order class="orderask"></div>
+    </div>
+    <div data-step hidden>
+      <p>The screen and the strip are both showing white. Drag the dot until the glow on the wall is the same white as the screen.</p>
+      <div class="padwrap"><span>Greener</span><div class="padrow"><span>Warmer</span><div class="pad"><canvas id="whitePad" width="300" height="180" tabindex="0" role="application" aria-label="White balance. Use the arrow keys"></canvas><i id="whiteKnob"></i></div><span>Cooler</span></div><span>Pinker</span></div>
+      <div class="chips"><button id="whiteReset">Centre the dot</button></div>
+      <p class="note" id="whiteNow"></p>
+    </div>
+    <div data-step hidden>
+      <p>Screen and strip both go from black on the left to white on the right. Move the slider until the glow brightens at the same rate as the screen.</p>
+      <label class="slide">Contrast<input type="range" min="10" max="30" data-bind="tune.gamma"><output data-out="tune.gamma" data-div="10"></output></label>
+      <p class="note">Left side glowing too much? Slide right. Too dark too soon? Slide left.</p>
+    </div>
+    <div data-step hidden>
+      <p>Try a few colours. The glow should look close to the screen. LEDs can't match every shade, so aim for close, not perfect.</p>
+      <div class="swatches" id="patches"></div>
+      <div class="chips"><button id="compare">Hold to compare with before</button></div>
+    </div>
+    <div class="toolfoot"><button data-cancel>Cancel</button><button data-full>Full screen</button><span class="grow"></span><button data-back>Back</button><button data-next>Next</button><button data-done class="main">Done</button></div>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+<script src="app.js"></script><script src="tools.js"></script>
+</body></html>
