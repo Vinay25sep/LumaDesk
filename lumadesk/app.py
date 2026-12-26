@@ -4,6 +4,7 @@ import ctypes
 import json
 import os
 import subprocess
+import sys
 import threading
 import urllib.request
 import webbrowser
@@ -32,7 +33,21 @@ def already_running(port):
         return False
 
 
-def tray_icon():
+def driver_command(a):
+    """For the installer: put the answer in a small file, and a number in the exit code."""
+    from . import drivers
+    found = drivers.check()
+    if a.driver_check:
+        out, lines = a.driver_check, [found["text"], found["link"] or ""]
+        code = {"ok": 0, "none": 10, "driver": 11}.get(found["state"], 12)
+    else:
+        out, code = a.driver_install, drivers.install(found["ids"]) if found["state"] == "driver" else 0
+        lines = [drivers.RESULTS[code], found["link"] or ""]
+    Path(out).write_text("\n".join(lines), "utf-8-sig")
+    sys.exit(code)
+
+
+def tray_icon(size=64):
     from PIL import Image, ImageDraw, ImageFilter
     img = Image.new("RGBA", (64, 64))
     d = ImageDraw.Draw(img)
@@ -40,7 +55,7 @@ def tray_icon():
         d.ellipse(box, fill=c)
     img = img.filter(ImageFilter.GaussianBlur(4))
     ImageDraw.Draw(img).rounded_rectangle((12, 16, 52, 46), 5, fill="#17181D", outline="#ECEAE4", width=3)
-    return img
+    return img if size == 64 else img.resize((size, size), Image.LANCZOS)
 
 
 def main():
@@ -49,7 +64,15 @@ def main():
     p.add_argument("--demo", action="store_true", help="simulated strip, picture and sound; no hardware needed")
     p.add_argument("--port", type=int, default=PORT)
     p.add_argument("--data", help="settings folder")
+    p.add_argument("--autostart", choices=("on", "off"), help="start with Windows, then exit")
+    p.add_argument("--driver-check", metavar="FILE", help="write the state of the controller's driver to a file, then exit")
+    p.add_argument("--driver-install", metavar="FILE", help="get a missing driver from Windows Update, then exit")
     a = p.parse_args()
+    if a.autostart:
+        from .server import autostart
+        return autostart(a.autostart == "on")
+    if a.driver_check or a.driver_install:
+        return driver_command(a)
     if already_running(a.port):
         return None if a.background else open_window(a.port)
     try:

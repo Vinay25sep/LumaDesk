@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
-from lumadesk import capture, desktop, effects, layout, store
+from lumadesk import capture, desktop, drivers, effects, layout, store
 from lumadesk.audio import RATE, Analyser
 from lumadesk.device import frame_period, header
 from lumadesk.engine import Engine, in_window, limit_current
@@ -304,6 +304,29 @@ class DesktopRules(unittest.TestCase):
         self.assertEqual((s["auto"]["game"], s["auto"]["video"]), ("feel:game", "off"))
         self.assertEqual(s["auto"]["rules"], [{"exe": "vlc.exe", "look": "feel:cinema"}])
         self.assertEqual((s["keys"]["toggle"], s["keys"]["up"], s["keys"]["down"], s["scenes"][0]["key"]), ("Ctrl+Alt+F8", "", "Ctrl+J", ""))
+
+
+class Drivers(unittest.TestCase):
+    def look(self, id_, problem, ports=()):
+        return drivers.judge([{"ids": ["USB\\VID_046D&PID_C52B"], "problem": 10}, {"ids": [id_], "problem": problem}], ports)
+
+    def test_each_answer(self):
+        nano = "USB\\VID_1A86&PID_7523&REV_0264"
+        for code, state in ((28, "driver"), (52, "driver"), (22, "disabled"), (14, "restart"), (10, "fault"), (0, "waiting")):
+            self.assertEqual(self.look(nano, code)["state"], state, code)
+        found = self.look(nano, 28)
+        self.assertEqual((found["chip"], found["ids"]), ("CH340", [nano]))
+        self.assertTrue(found["link"].startswith("https://"))
+        self.assertEqual(self.look("FTDIBUS\\COMPORT&VID_0403&PID_6001", 28)["chip"], "FTDI")
+        self.assertEqual(self.look("USB\\VID_9999&PID_0001", 28)["state"], "none")      # some other gadget
+        self.assertEqual(self.look(nano, 28, [{"port": "COM3", "chip": "FTDI"}])["state"], "ok")
+
+    def test_only_real_hardware_ids_reach_the_script(self):
+        self.assertEqual(drivers.install(['USB\\VID_1A86&PID_7523" -Command calc', "x"]), 2)
+        self.assertEqual(drivers.install([]), 2)
+
+    def test_reads_this_pc(self):
+        self.assertTrue(all(d["ids"] and isinstance(d["problem"], int) for d in drivers.devices()))
 
 
 if __name__ == "__main__":

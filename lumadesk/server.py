@@ -30,9 +30,11 @@ def autostart(enable=None):
             return False
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
         if enable:
-            exe = Path(sys.executable).with_name("pythonw.exe")
-            main = Path(__file__).parents[1] / "run.pyw"
-            winreg.SetValueEx(k, "LumaDesk", 0, winreg.REG_SZ, f'"{exe}" "{main}" --background')
+            if getattr(sys, "frozen", False):            # the installed version is one program
+                start = f'"{sys.executable}"'
+            else:
+                start = f'"{Path(sys.executable).with_name("pythonw.exe")}" "{Path(__file__).parents[1] / "run.pyw"}"'
+            winreg.SetValueEx(k, "LumaDesk", 0, winreg.REG_SZ, start + " --background")
         else:
             try:
                 winreg.DeleteValue(k, "LumaDesk")
@@ -74,6 +76,8 @@ def make_server(engine, port, quit_, show, desktop=None):
             engine.sleep(m.get("minutes"))
         elif c == "reconnect":
             engine.device.retry.set()
+        elif c == "driver.install":
+            engine.device.install_driver()
         elif c == "autostart":
             autostart(bool(m["on"]))
             engine.version += 1

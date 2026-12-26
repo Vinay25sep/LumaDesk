@@ -391,7 +391,8 @@ class Engine(threading.Thread):
         d, mode, auto = self.device, self.view()["mode"], self.auto
         source = self.screen.error if mode == "screen" else self.audio.error if mode == "music" else None
         return {"state": d.state, "port": d.active, "fps": round(d.fps), "blocker": d.blocker[1] if d.blocker else None,
-                "amps": round(self.amps, 1), "limited": self.limited, "source": source, "test": self.test,
+                "amps": round(self.amps, 1), "limited": self.limited, "source": source,
+                "driver": {**{k: d.driver[k] for k in ("state", "text", "chip", "link")}, "job": d.driver_job} if d.driver and d.state == "missing" else None, "test": self.test,
                 "sleep": max(0, round(self.sleep_at - time.monotonic())) if self.sleep_at else None,
                 "undo": bool(self.undo_stack), "keys": self.keys_failed,
                 "auto": {"app": auto["app"], "name": auto["name"]} if auto else None}

@@ -295,7 +295,7 @@ const STATES = {live: ["ok", "Connected"], virtual: ["ok", "Practice mode"], qui
   searching: ["warn", "Looking for your strip…"], busy: ["bad", "Port in use"], missing: ["bad", "Strip not found"]};
 function element(tag, text, state) { const e = document.createElement(tag); e.textContent = text; if (state) e.dataset.s = state; return e; }
 function showHealth() {
-  const [s, text] = live ? STATES[H.state] || STATES.searching : ["bad", "LumaDesk isn't running"], p = $("#pill");
+  const D = H.driver?.state === "driver" ? H.driver : null, [s, text] = live ? D ? ["bad", "Driver needed"] : STATES[H.state] || STATES.searching : ["bad", "LumaDesk isn't running"], p = $("#pill");
   p.dataset.s = s; $("span", p).textContent = text + (live && H.port && s === "ok" ? ` · ${H.port}` : "");
   $("#undo").disabled = !H.undo;
   $("#sleep").options[0].textContent = H.sleep != null ? `${Math.ceil(H.sleep / 60)} min left` : "Off";
@@ -310,19 +310,25 @@ function showHealth() {
   if (S) showKeys();
   const plugged = !!H.state && !["missing", "searching"].includes(H.state), open = plugged && H.state !== "busy", hello = H.state === "live", practice = H.state === "virtual";
   const steps = practice ? [["ok", "Practice mode", "Nothing is sent to a real strip. Turn this off in Settings, General"]] : [
-    [plugged ? "ok" : "bad", "Controller plugged in", plugged ? `Found on ${H.port}` : "No USB controller found"],
+    [plugged ? "ok" : "bad", "Controller plugged in", plugged ? `Found on ${H.port}` : H.driver && H.driver.state !== "none" ? H.driver.text : "No USB controller found"],
     [open ? "ok" : plugged ? "bad" : "", "Port available", open ? "LumaDesk has the connection" : plugged ? `${H.blocker || "Another program"} is using it` : "Waiting for the controller"],
     [hello ? "ok" : open ? "warn" : "", "Controller answers", hello ? "It greeted us in the right language (Adalight)" : H.state === "waking" ? "Restarting it now…" : open ? "No greeting. The speed or firmware may differ" : "Waiting"],
     [hello || H.state === "quiet" ? "ok" : "", "Colours are being sent", H.fps ? `${H.fps} updates a second, about ${H.amps} A` : "Waiting"],
     ["warn", "Strip lights up", "Only you can see this one. If it stays dark, use the test below"]];
   $("#steps").replaceChildren(...steps.map(([st, a, b]) => { const li = element("li", "", st); li.append(element("b", a), element("span", b)); return li; }));
-  const tips = H.state === "missing" ? ["Plug in the controller's USB cable, or try another USB port.", "Some cables only charge. Try one that also carries data."]
+  const tips = D ? [D.job === "busy" ? "Getting the driver from Windows Update. This can take a few minutes." : D.job || "LumaDesk can get the driver from Windows Update. Windows will ask for permission."]
+    : H.state === "missing" && H.driver && H.driver.state !== "none" ? [H.driver.text]
+    : H.state === "missing" ? ["Plug in the controller's USB cable, or try another USB port.", "Some cables only charge. Try one that also carries data."]
     : H.state === "quiet" ? ["Check Settings, Strip, Speed. Most Nano strips use 115200.", "The lights may still work, so look at the strip first."]
     : H.state === "busy" ? [`Close ${H.blocker || "the other lighting or serial program"}, then reconnect.`] : [];
-  const key = H.state + "/" + H.blocker, adv = $("#advice");
+  const key = [H.state, H.blocker, H.driver?.state, H.driver?.job].join("/"), adv = $("#advice");
   if (adv.dataset.k === key) return;
   adv.dataset.k = key; adv.replaceChildren();
   if (tips.length) { const ul = document.createElement("ul"); tips.forEach(t => ul.append(element("li", t))); adv.append(ul); }
+  if (D && D.job !== "busy") {
+    const b = element("button", D.job ? "Try again" : "Install driver"), a = element("a", `${D.chip} maker's page`);
+    b.onclick = () => { b.disabled = true; send("driver.install"); }; a.href = D.link; a.target = "_blank"; a.rel = "noreferrer"; adv.append(b, a);
+  }
   if (H.blocker) {
     const b = element("button", `Close ${H.blocker} and connect`);
     b.onclick = async () => { if (await ask(`Close ${H.blocker}?`, "It will be closed straight away. Save anything open in it first.", "Close it")) send("close_blocker"); };

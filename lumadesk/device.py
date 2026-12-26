@@ -6,6 +6,8 @@ import time
 import serial
 from serial.tools import list_ports
 
+from . import drivers
+
 CHIPS = {0x0403: "FTDI", 0x1A86: "CH340", 0x10C4: "CP210x", 0x2341: "Arduino", 0x2A03: "Arduino"}
 RIVALS = {"glowsync.exe": "GlowSync", "prismatik.exe": "Prismatik", "arduino.exe": "Arduino IDE",
           "arduino ide.exe": "Arduino IDE"}
@@ -44,6 +46,7 @@ class Device(threading.Thread):
         self.port, self.baud, self.virtual = port, baud, virtual
         self.state, self.active, self.blocker, self.fps = "searching", None, None, 0.0
         self.payload, self.count = b"", 1
+        self.driver, self.driver_job = None, None       # what the driver check says, and the progress of an install
         self.stop, self.retry, self.fresh = threading.Event(), threading.Event(), threading.Event()
 
     @property
@@ -60,6 +63,22 @@ class Device(threading.Thread):
         if (port, baud, virtual) != (self.port, self.baud, self.virtual):
             self.port, self.baud, self.virtual = port, baud, virtual
             self.retry.set()
+
+    def install_driver(self):
+        """Runs beside the lights. Windows asks for permission first."""
+        found = self.driver
+        if not found or found["state"] != "driver" or self.driver_job == "busy":
+            return
+        self.driver_job = "busy"
+
+        def work():
+            try:
+                self.driver_job = drivers.RESULTS[drivers.install(found["ids"])]
+            except OSError as e:
+                self.driver_job = f"The driver could not be installed: {e}"
+            print("Driver:", self.driver_job, flush=True)
+            self.retry.set()
+        threading.Thread(target=work, daemon=True, name="driver").start()
 
     def show(self, rgb_bytes):
         self.payload, self.count = rgb_bytes, len(rgb_bytes) // 3
@@ -82,10 +101,14 @@ class Device(threading.Thread):
                 continue
             port = self._choose()
             if not port:
+                try:
+                    self.driver = drivers.check()
+                except OSError as e:
+                    print("Driver check failed:", e, flush=True)
                 self.state, self.active, self.fps = "missing", None, 0
                 self.retry.wait(2)
                 continue
-            self.active = port
+            self.active, self.driver, self.driver_job = port, None, None
             link = None
             try:
                 link = serial.Serial(port, self.baud, timeout=0.1, write_timeout=2)

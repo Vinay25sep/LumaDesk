@@ -2,7 +2,15 @@
 
 Ambient lighting control for Adalight LED strips (Arduino Nano and similar) on Windows.
 
-## Start
+## Install
+
+Download the setup file from the [latest release](https://github.com/Vinay25sep/LumaDesk/releases/latest) and run it. It includes everything, so Python is not needed. Windows 10 (1809) or newer, 64-bit.
+
+The setup checks the USB driver of your light controller (CH340, CP210x, FTDI or Arduino). If it is missing, **Install driver** gets it from Windows Update, so no drivers are bundled. The same check is in the app: click the label at the top of its window.
+
+The setup file is not code-signed, so Windows SmartScreen may warn about it.
+
+## Run from source
 
 Double-click `Start LumaDesk.bat`. Needs Python 3.12 or newer; the first run downloads its libraries into `.venv`.
 
@@ -47,6 +55,8 @@ Then open http://127.0.0.1:47399
 | `lumadesk/capture.py`, `audio.py` | Screen sampling, PC sound analysis |
 | `lumadesk/effects.py`, `layout.py` | Patterns, and where each light sits |
 | `lumadesk/desktop.py` | Program in front, lock and sleep, keyboard shortcuts |
+| `lumadesk/drivers.py`, `drivers.ps1` | Controller driver check, and install from Windows Update |
+| `installer/` | Builds the setup file: `powershell -ExecutionPolicy Bypass -File installer\build.ps1` |
 | `lumadesk/store.py` | Settings, validation, GlowSync import |
 | `lumadesk/server.py`, `web/` | Interface, served to this PC only |
 
